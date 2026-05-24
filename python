@@ -1,0 +1,188 @@
+import math
+
+# Programa básico de dimensionamento estrutural para edifícios de até 4 andares
+# Inclui vigas, colunas e sapatas com cálculos simplificados para estudo.
+
+FC = 25.0  # resistência característica do concreto em MPa
+FY = 500.0  # resistência de escoamento do aço em MPa
+GAMA_C = 25.0  # peso específico do concreto kN/m3
+GAMA_A = 1.4  # coeficiente de maioração para ações permanentes
+GAMA_Q = 1.6  # coeficiente de maioração para ações variáveis
+
+COVER = 0.02  # recobrimento mínimo em m
+DIAM_BARRA = 0.016  # diâmetro típico de barra em m
+
+
+def pausa():
+    input("\nPressione Enter para voltar ao menu...")
+
+
+def leia_float(texto):
+    while True:
+        try:
+            return float(input(texto).replace(',', '.'))
+        except ValueError:
+            print("Valor inválido. Digite um número usando ponto decimal se necessário.")
+
+
+def momento_fletor_viga(carga_ult, comprimento):
+    # viga biapoiada com carga distribuída uniforme
+    return carga_ult * comprimento**2 / 8
+
+
+def area_ac_necessaria(Mu, d):
+    # fórmula simplificada de cálculo de área de aço para viga
+    return Mu * 1e3 / (0.9 * d * FY)
+
+
+def dimensionar_viga():
+    print("\n=== Dimensionamento de Viga ===")
+    comprimento = leia_float("Comprimento da viga (m): ")
+    largura = leia_float("Largura inicial da viga (m) [ex: 0.20]: ")
+    altura = leia_float("Altura inicial da viga (m) [ex: 0.40]: ")
+    peso_apoio = leia_float("Carga permanente adicional na viga (kN/m) [sem carga use 0]: ")
+    carga_ativa = leia_float("Carga variável na viga (kN/m) [ex: 2.5]: ")
+
+    area_secao = largura * altura
+    peso_proprio = GAMA_C * area_secao
+    carga_permanente = (peso_proprio + peso_apoio) * GAMA_A
+    carga_variavel = carga_ativa * GAMA_Q
+    carga_ult = carga_permanente + carga_variavel
+
+    d = altura - COVER - DIAM_BARRA
+    Mu = momento_fletor_viga(carga_ult, comprimento)
+    As_req = area_ac_necessaria(Mu, d)
+    As_min = 0.0015 * largura * altura
+    As_design = max(As_req, As_min)
+
+    print("\n--- Resultados ---")
+    print(f"Comprimento da viga: {comprimento:.2f} m")
+    print(f"Seção adotada: {largura:.3f} m x {altura:.3f} m")
+    print(f"Carga última total: {carga_ult:.3f} kN/m")
+    print(f"Momento fletor último Mu: {Mu:.3f} kN.m")
+    print(f"Altura útil d: {d:.3f} m")
+    print(f"Área mínima de aço As,min: {As_min*1e4:.2f} cm²")
+    print(f"Área necessária de aço As,req: {As_req*1e4:.2f} cm²")
+    print(f"Área de aço adotada: {As_design*1e4:.2f} cm²")
+    print("\nUse quatro ou mais barras longitudinais com bitola compatível e espaçamento adequado.")
+    pausa()
+
+
+def capacidade_coluna(axial, largura, profundidade, As_total):
+    area_concreto = largura * profundidade - As_total
+    Ncd = 0.85 * FC * area_concreto / 1000 + FY * As_total / 1000
+    return Ncd
+
+
+def dimensionar_coluna():
+    print("\n=== Dimensionamento de Coluna ===")
+    carga_ulti = leia_float("Carga axial última na coluna (kN): ")
+    altura = leia_float("Altura da coluna (m): ")
+    numero_andares = int(leia_float("Número de pavimentos atendidos pela coluna (1 a 4): "))
+    largura = leia_float("Largura da seção retangular (m) [ex: 0.30]: ")
+    profundidade = leia_float("Profundidade da seção (m) [ex: 0.30]: ")
+    n_barras = int(leia_float("Número de barras longitudinais [ex: 4]: "))
+
+    As_total = n_barras * math.pi * (DIAM_BARRA / 2) ** 2
+    area_secao = largura * profundidade
+    Ncd = capacidade_coluna(carga_ulti, largura, profundidade, As_total)
+
+    print("\n--- Resultados ---")
+    print(f"Carga última na coluna: {carga_ulti:.2f} kN")
+    print(f"Seção adotada: {largura:.3f} m x {profundidade:.3f} m")
+    print(f"Área da seção: {area_secao:.4f} m²")
+    print(f"Área de aço longitudinal total: {As_total*1e4:.2f} cm²")
+    print(f"Capacidade axial aproximada Ncd: {Ncd:.2f} kN")
+
+    if Ncd >= carga_ulti:
+        print("Resultado: seção adequada para a carga considerada.")
+    else:
+        print("Atenção: seção insuficiente. Aumente dimensões ou quantidade de aço.")
+
+    if numero_andares > 4:
+        print("Atenção: este programa é recomendado apenas para edifícios de até 4 andares.")
+    pausa()
+
+
+def dimensionar_sapata():
+    print("\n=== Dimensionamento de Sapata ===")
+    carga_coluna = leia_float("Carga última transmitida pela coluna (kN): ")
+    capacidade_solo = leia_float("Capacidade de suporte do solo (kN/m²) [ex: 150]: ")
+    margem = 1.1
+    area_footing = carga_coluna * margem / capacidade_solo
+    lado = math.sqrt(area_footing)
+    largura = lado
+    profundidade = leia_float("Espessura da sapata (m) [ex: 0.40]: ")
+
+    peso_sapata = GAMA_C * area_footing * profundidade
+    carga_permanente = carga_coluna + peso_sapata
+    print("\n--- Resultados ---")
+    print(f"Carga última na coluna: {carga_coluna:.2f} kN")
+    print(f"Capacidade do solo: {capacidade_solo:.2f} kN/m²")
+    print(f"Área mínima da sapata: {area_footing:.3f} m²")
+    print(f"Planta aproximada: {largura:.3f} m x {largura:.3f} m")
+    print(f"Espessura adotada: {profundidade:.2f} m")
+    print(f"Peso aproximado da sapata: {peso_sapata:.2f} kN")
+    print("\nUse uma malha de armadura inferior e superior, com espaçamento adequado.")
+    pausa()
+
+
+def dimensionar_predio():
+    print("\n=== Dimensionamento Simplificado de Prédio ===")
+    pavimentos = int(leia_float("Número de pavimentos (1 a 4): "))
+    if pavimentos < 1 or pavimentos > 4:
+        print("Número de pavimentos inválido. Use 1 a 4.")
+        pausa()
+        return
+
+    area_pavimento = leia_float("Área de cada pavimento (m²): ")
+    carga_dead = leia_float("Carga permanente típica (kN/m²) [ex: 4.0]: ")
+    carga_live = leia_float("Carga variável típica (kN/m²) [ex: 2.0]: ")
+    num_colunas = int(leia_float("Número de colunas do prédio: "))
+
+    peso_total_permanente = area_pavimento * carga_dead * pavimentos
+    peso_total_variavel = area_pavimento * carga_live * pavimentos
+    carga_ultima_total = GAMA_A * peso_total_permanente + GAMA_Q * peso_total_variavel
+    carga_por_coluna = carga_ultima_total / num_colunas
+
+    print("\n--- Resultados do Prédio ---")
+    print(f"Pavimentos: {pavimentos}")
+    print(f"Área total construida: {area_pavimento * pavimentos:.2f} m²")
+    print(f"Carga última total aproximada: {carga_ultima_total:.2f} kN")
+    print(f"Carga última aproximada por coluna: {carga_por_coluna:.2f} kN")
+    print("\nUse este valor como referência inicial para dimensionar colunas e sapatas.")
+    print("Considere vigas com altura entre 1/10 e 1/12 do vão e seções de coluna compatíveis.")
+    pausa()
+
+
+def mostrar_menu():
+    print("\n=== Dimensionamento Estrutural Básico ===")
+    print("1 - Dimensionar viga")
+    print("2 - Dimensionar coluna")
+    print("3 - Dimensionar sapata")
+    print("4 - Dimensionar prédio simplificado (até 4 andares)")
+    print("0 - Sair")
+
+
+def main():
+    while True:
+        mostrar_menu()
+        opcao = input("Escolha uma opção: ")
+
+        if opcao == '1':
+            dimensionar_viga()
+        elif opcao == '2':
+            dimensionar_coluna()
+        elif opcao == '3':
+            dimensionar_sapata()
+        elif opcao == '4':
+            dimensionar_predio()
+        elif opcao == '0':
+            print("Encerrando o programa. Bons estudos!")
+            break
+        else:
+            print("Opção inválida. Tente novamente.")
+
+
+if __name__ == '__main__':
+    main()
